@@ -1,12 +1,9 @@
 import type { Handler } from 'aws-lambda';
-import { PrismaClientInitializationError } from '@prisma/client/runtime/library';
 import { getUser, isUserSyncEnabled } from '@oefen/shared/database';
-import { errorResponse, okResponse } from '@oefen/shared/utils';
 import { syncGarmin } from '@oefen/tracker/sync';
 
 import { invokeSummary } from './lib/invoke-summary';
 import {
-  NonRetryableError,
   assertTokensLoaded,
   loadWorkerConfig,
   logWorkerConfigReady,
@@ -18,14 +15,19 @@ import {
 import { disconnectPrisma } from './lib/prisma';
 
 type SyncUser = Awaited<ReturnType<typeof getUser>>;
+type OkBody = Record<string, unknown>;
 
-function isNonRetryable(error: unknown): boolean {
-  // Explicit config errors thrown by loadWorkerConfig/assertTokensLoaded.
-  if (error instanceof NonRetryableError) return true;
-  // Prisma init failures (bad DB URL, DNS) — honour Prisma's own retryable flag
-  // if it's ever set; otherwise treat init errors as permanent.
-  if (error instanceof PrismaClientInitializationError) return error.retryable !== true;
-  return false;
+function okResponse(body: OkBody) {
+  return {
+    statusCode: 200,
+    body: JSON.stringify({ ok: true, ...body }),
+  };
+}
+
+async function prepareWorker(): Promise<void> {
+  await loadWorkerConfig();
+  logWorkerConfigReady();
+  assertTokensLoaded();
 }
 
 async function runGarminSync(user: SyncUser, startedAt: number) {
@@ -62,9 +64,7 @@ export const handler: Handler = async (event) => {
   });
 
   try {
-    await loadWorkerConfig();
-    logWorkerConfigReady();
-    assertTokensLoaded();
+    await prepareWorker();
 
     const user = await getUser();
     if (!isUserSyncEnabled(user.status)) {
@@ -81,12 +81,8 @@ export const handler: Handler = async (event) => {
       durationMs: Date.now() - startedAt,
       error,
     });
-    if (isNonRetryable(error)) {
-      // Return instead of throwing — retrying a config/init failure wastes
-      // the EventBridge retry budget with no chance of recovery.
-      return errorResponse((error as Error).message);
-    }
-    // Throw so EventBridge Scheduler retries transient failures.
+    // Rethrow so EventBridge Scheduler retries later (returning 500 still
+    // counts as a successful invoke and skips the schedule retry policy).
     throw error;
   } finally {
     await cleanupWorker();

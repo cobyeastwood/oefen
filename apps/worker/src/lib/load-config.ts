@@ -5,14 +5,6 @@ import {
   type GetParametersCommandOutput,
 } from '@aws-sdk/client-ssm';
 
-/** Thrown for permanent config failures that will never self-heal on retry. */
-export class NonRetryableError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'NonRetryableError';
-  }
-}
-
 const SECURE_PARAM_ENV: Record<string, string> = {
   'database-url': 'DATABASE_URL',
   'garmin-username': 'GARMIN_USERNAME',
@@ -71,7 +63,7 @@ function assertRequiredSsmParams(
     .filter((suffix) => REQUIRED_PARAMS.has(suffix));
 
   if (missing.length > 0) {
-    throw new NonRetryableError(
+    throw new Error(
       `Missing SSM parameters: ${missing.map((s) => `${prefix}/${s}`).join(', ')}`,
     );
   }
@@ -133,7 +125,7 @@ export function assertTokensLoaded(): void {
     return;
   }
 
-  throw new NonRetryableError(
+  throw new Error(
     'GARMIN_TOKENS missing. Daily worker cannot password-login from Lambda (Cloudflare 429). Put oauth tokens in /oefen/worker/garmin-tokens.',
   );
 }
