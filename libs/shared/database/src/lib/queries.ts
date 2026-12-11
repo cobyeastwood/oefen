@@ -470,3 +470,23 @@ export async function listSessionsInPeriod(
     orderBy: { occurredAt: 'asc' },
   });
 }
+
+/**
+ * All frozen checkpoints, newest period first. For the progress view; join
+ * summaries separately via `listSummaries` (Summary has no back-relation).
+ */
+export async function listProgressCheckpoints(take?: number) {
+  const prisma = await getPrisma();
+  return prisma.checkpoint.findMany({
+    orderBy: { periodEnd: 'desc' },
+    take,
+  });
+}
+
+/** All summaries, newest first. Joined to checkpoints by `checkpointId`. */
+export async function listSummaries() {
+  const prisma = await getPrisma();
+  return prisma.summary.findMany({
+    orderBy: { createdAt: 'desc' },
+  });
+}
