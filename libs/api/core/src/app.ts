@@ -20,8 +20,10 @@ app.notFound((c) => c.json({ error: 'Not found' }, 404));
 app.onError((error, c) => {
   console.error('API error:', error);
 
+  // Structured errors carry a machine-readable `code` the client can act on;
+  // everything else falls back to a generic internal-error message.
   if (error instanceof Err) {
-    return c.json({ error: error.message }, 500);
+    return c.json({ error: error.message, code: error.code }, 500);
   }
 
   return c.json(

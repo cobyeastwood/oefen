@@ -31,7 +31,9 @@ function iso(date: Date | null | undefined): string | null {
   return date ? date.toISOString() : null;
 }
 
-function readMetricsObject(metricsJson: unknown): Record<string, unknown> | null {
+function readMetricsObject(
+  metricsJson: unknown,
+): Record<string, unknown> | null {
   if (!metricsJson || typeof metricsJson !== 'object') {
     return null;
   }

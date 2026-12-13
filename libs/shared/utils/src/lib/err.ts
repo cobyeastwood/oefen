@@ -1,9 +1,9 @@
 /**
- * A tiny Result-like helper for backend error handling.
+ * A structured error carrying a machine-readable `code` so callers can branch on
+ * the failure kind instead of parsing a human-readable message.
  *
- * `Err` is a zero-allocation wrapper around an Error instance that lets callers
- * decide what to do — return a JSON body, log, retry, etc. — instead of forcing
- * an exception-throwing path.
+ * The API's `onError` handler inspects `instanceof Err` to surface `code` in the
+ * response body; any other error falls back to a generic internal-error message.
  */
 
 export class Err extends Error {
@@ -12,11 +12,8 @@ export class Err extends Error {
   constructor(code: string, message?: string) {
     super(message ?? code);
     this.code = code;
+    // Restore the prototype chain after `extends Error` (required under CommonJS
+    // targets where `instanceof` would otherwise break).
     Object.setPrototypeOf(this, Err.prototype);
   }
-}
-
-/** Assert that the value is not an Err — re-throws if it is. */
-export function assertOk<T>(value: T | Err): asserts value is T {
-  if (value instanceof Err) throw value;
 }

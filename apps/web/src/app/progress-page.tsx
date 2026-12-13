@@ -9,6 +9,11 @@ import {
   pageInnerWideClass,
   pageLeadClass,
   pageTitleClass,
+  progressItemClass,
+  progressItemLabelClass,
+  progressItemStatsClass,
+  progressListClass,
+  progressSummaryClass,
 } from './ui';
 
 function checkpointLabel(checkpoint: Checkpoint): string {
@@ -33,7 +38,9 @@ export function ProgressPage() {
   useEffect(() => {
     getCheckpoints()
       .then((res) => setCheckpoints(res.checkpoints))
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'));
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : 'Failed to load'),
+      );
   }, []);
 
   return (
@@ -48,24 +55,23 @@ export function ProgressPage() {
 
         {error ? <p className={pageErrorClass}>{error}</p> : null}
 
-        {checkpoints === null ? null : checkpoints.length === 0 ? (
+        {checkpoints === null ? (
+          <p className={pageLeadClass}>Loading…</p>
+        ) : checkpoints.length === 0 ? (
           <p className={pageLeadClass}>No checkpoints yet.</p>
         ) : (
-          <ol className="flex w-full min-w-0 flex-col gap-4 p-0 m-0">
+          <ol className={progressListClass}>
             {checkpoints.map((checkpoint) => (
-              <li
-                key={checkpoint.id}
-                className="min-w-0 rounded-xl border border-border bg-surface px-5 py-[1.125rem]"
-              >
-                <p className="m-0 text-[0.6875rem] font-medium tracking-[0.06em] text-muted uppercase">
+              <li key={checkpoint.id} className={progressItemClass}>
+                <p className={progressItemLabelClass}>
                   {checkpointLabel(checkpoint)}
                 </p>
-                <p className="mt-1.5 mb-0 text-sm text-muted">
+                <p className={progressItemStatsClass}>
                   {checkpointStats(checkpoint)}
                 </p>
                 <p
                   className={cx(
-                    'mt-2 mb-0 text-[0.9375rem] leading-snug text-foreground',
+                    progressSummaryClass,
                     !checkpoint.summary && 'text-muted italic',
                   )}
                 >

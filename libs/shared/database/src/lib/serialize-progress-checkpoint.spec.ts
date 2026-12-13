@@ -75,7 +75,9 @@ describe('serializeProgressCheckpoint', () => {
   });
 
   it('returns nulls for metrics when metricsJson is null or non-object', () => {
-    expect(serializeProgressCheckpoint(baseCheckpoint({ metricsJson: null }))).toEqual(
+    expect(
+      serializeProgressCheckpoint(baseCheckpoint({ metricsJson: null })),
+    ).toEqual(
       expect.objectContaining({
         pace: null,
         milestone: null,
