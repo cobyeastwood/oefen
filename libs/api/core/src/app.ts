@@ -1,6 +1,8 @@
 import { sentry } from '@sentry/hono/node';
 import { Hono } from 'hono';
 
+import { Err } from '@oefen/shared/utils';
+
 import { checkpointsRoutes } from './routes/checkpoints';
 import { goalsRoutes } from './routes/goals';
 import { userRoutes } from './routes/user';
@@ -17,6 +19,11 @@ app.notFound((c) => c.json({ error: 'Not found' }, 404));
 
 app.onError((error, c) => {
   console.error('API error:', error);
+
+  if (error instanceof Err) {
+    return c.json({ error: error.message }, 500);
+  }
+
   return c.json(
     {
       error: error instanceof Error ? error.message : 'Internal server error',
