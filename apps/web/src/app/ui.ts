@@ -22,19 +22,6 @@ export const pageLeadClass = 'm-0 text-[0.9375rem] leading-snug text-muted';
 export const pageErrorClass =
   'm-0 rounded-lg border border-border bg-surface px-3.5 py-3 text-[0.8125rem] text-foreground';
 
-export const progressListClass = 'flex w-full min-w-0 flex-col gap-4 p-0 m-0';
-
-export const progressItemClass =
-  'min-w-0 rounded-xl border border-border bg-surface px-5 py-[1.125rem]';
-
-export const progressItemLabelClass =
-  'm-0 text-[0.6875rem] font-medium tracking-[0.06em] text-muted uppercase';
-
-export const progressItemStatsClass = 'mt-1.5 mb-0 text-sm text-muted';
-
-export const progressSummaryClass =
-  'mt-2 mb-0 text-[0.9375rem] leading-snug text-foreground';
-
 export const labelClass =
   'block min-h-4 text-xs leading-4 tracking-wide text-muted';
 
