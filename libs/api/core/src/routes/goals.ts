@@ -1,7 +1,5 @@
 import { Hono } from 'hono';
 
-import { Err, assertOk } from '@oefen/shared/utils';
-
 import { getActiveGoalTip } from '@oefen/shared/database';
 import { parseSetGoalInput, setGoal } from '@oefen/tracker/core';
 
@@ -30,8 +28,5 @@ goalsRoutes.post('/', async (c) => {
     return c.json({ error: parsed.error }, 400);
   }
 
-  const result = await setGoal(parsed.input).catch((err) => new Err(err.message ?? 'SET_GOAL_FAILED'));
-  assertOk(result);
-
-  return c.json(result, 201);
+  return c.json(await setGoal(parsed.input), 201);
 });

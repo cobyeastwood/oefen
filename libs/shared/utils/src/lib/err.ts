@@ -16,19 +16,7 @@ export class Err extends Error {
   }
 }
 
-/** Type-level hint that `T` was wrapped in a successful result. */
-export type Ok<T> = T & { __ok: true };
-
 /** Assert that the value is not an Err — re-throws if it is. */
 export function assertOk<T>(value: T | Err): asserts value is T {
   if (value instanceof Err) throw value;
-}
-
-/** Return `err` to the caller as a Hono JSON response when it is an error. */
-export function guardErr<T>(
-  result: T | Err,
-  fallback?: () => ResponseInit,
-): result extends Ok<T> ? null : (ResponseInit | undefined) {
-  if (result instanceof Err) return { status: 500, ok: false };
-  return null;
 }
