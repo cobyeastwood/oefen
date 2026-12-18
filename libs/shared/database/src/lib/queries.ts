@@ -3,9 +3,11 @@ import type {
   GoalStatus,
   Prisma,
   SessionSource,
+  SyncStatus,
 } from '@prisma/client';
 
 import { getPrisma } from './client';
+import { DEFAULT_USER_ID } from './user';
 
 export type GoalSnapshot = {
   id: string;
@@ -41,27 +43,39 @@ export function toUtcCalendarDate(date: Date): Date {
   );
 }
 
-export async function listSessions() {
-  const prisma = await getPrisma();
-  return prisma.session.findMany({ orderBy: { occurredAt: 'desc' } });
+/** Resolve a user id, defaulting to the legacy single-user id. */
+function uid(userId?: string): string {
+  return userId ?? DEFAULT_USER_ID;
 }
 
-export async function createSession(data: {
-  sport?: string;
-  occurredAt: Date;
-  durationS: number;
-  distanceM: number;
-  avgHr?: number | null;
-  maxHr?: number | null;
-  rpe?: number | null;
-  feel?: string | null;
-  title?: string | null;
-  source?: SessionSource;
-  wellnessId?: string | null;
-}) {
+export async function listSessions(userId?: string) {
+  const prisma = await getPrisma();
+  return prisma.session.findMany({
+    where: { userId: uid(userId) },
+    orderBy: { occurredAt: 'desc' },
+  });
+}
+
+export async function createSession(
+  data: {
+    sport?: string;
+    occurredAt: Date;
+    durationS: number;
+    distanceM: number;
+    avgHr?: number | null;
+    maxHr?: number | null;
+    rpe?: number | null;
+    feel?: string | null;
+    title?: string | null;
+    source?: SessionSource;
+    wellnessId?: string | null;
+  },
+  userId?: string,
+) {
   const prisma = await getPrisma();
   return prisma.session.create({
     data: {
+      userId: uid(userId),
       sport: data.sport ?? 'run',
       occurredAt: data.occurredAt,
       durationS: data.durationS,
@@ -85,9 +99,12 @@ export async function updateSession(
   return prisma.session.update({ where: { id }, data });
 }
 
-export async function listKnownActivityIds(): Promise<Set<number>> {
+export async function listKnownActivityIds(
+  userId?: string,
+): Promise<Set<number>> {
   const prisma = await getPrisma();
   const activities = await prisma.activity.findMany({
+    where: { userId: uid(userId) },
     select: { garminActivityId: true },
   });
   const ids = new Set<number>();
@@ -97,22 +114,27 @@ export async function listKnownActivityIds(): Promise<Set<number>> {
   return ids;
 }
 
-export async function upsertActivity(data: {
-  garminActivityId: number;
-  typeKey: string;
-  name?: string | null;
-  startTimeGmt: Date;
-  durationS: number;
-  distanceM: number;
-  avgHr?: number | null;
-  maxHr?: number | null;
-  sessionId?: string | null;
-}) {
+export async function upsertActivity(
+  data: {
+    garminActivityId: number;
+    typeKey: string;
+    name?: string | null;
+    startTimeGmt: Date;
+    durationS: number;
+    distanceM: number;
+    avgHr?: number | null;
+    maxHr?: number | null;
+    sessionId?: string | null;
+  },
+  userId?: string,
+) {
   const prisma = await getPrisma();
   const garminActivityId = BigInt(data.garminActivityId);
+  const owner = uid(userId);
   return prisma.activity.upsert({
-    where: { garminActivityId },
+    where: { userId_garminActivityId: { userId: owner, garminActivityId } },
     create: {
+      userId: owner,
       garminActivityId,
       typeKey: data.typeKey,
       name: data.name ?? null,
@@ -136,21 +158,25 @@ export async function upsertActivity(data: {
   });
 }
 
-export async function upsertWellness(data: {
-  calendarDate: Date;
-  steps?: number | null;
-  sleepSeconds?: number | null;
-  deepSleepSeconds?: number | null;
-  lightSleepSeconds?: number | null;
-  remSleepSeconds?: number | null;
-  awakeSleepSeconds?: number | null;
-  restingHeartRate?: number | null;
-  minHeartRate?: number | null;
-  maxHeartRate?: number | null;
-  weightPounds?: number | null;
-  hydrationOz?: number | null;
-}) {
+export async function upsertWellness(
+  data: {
+    calendarDate: Date;
+    steps?: number | null;
+    sleepSeconds?: number | null;
+    deepSleepSeconds?: number | null;
+    lightSleepSeconds?: number | null;
+    remSleepSeconds?: number | null;
+    awakeSleepSeconds?: number | null;
+    restingHeartRate?: number | null;
+    minHeartRate?: number | null;
+    maxHeartRate?: number | null;
+    weightPounds?: number | null;
+    hydrationOz?: number | null;
+  },
+  userId?: string,
+) {
   const prisma = await getPrisma();
+  const owner = uid(userId);
   const calendarDate = toUtcCalendarDate(data.calendarDate);
   const values = {
     steps: data.steps ?? null,
@@ -166,8 +192,8 @@ export async function upsertWellness(data: {
     hydrationOz: data.hydrationOz ?? null,
   };
   return prisma.wellness.upsert({
-    where: { calendarDate },
-    create: { calendarDate, ...values },
+    where: { userId_calendarDate: { userId: owner, calendarDate } },
+    create: { userId: owner, calendarDate, ...values },
     update: values,
   });
 }
@@ -175,10 +201,12 @@ export async function upsertWellness(data: {
 export async function listWellnessInPeriod(
   periodStart: Date,
   periodEnd: Date,
+  userId?: string,
 ) {
   const prisma = await getPrisma();
   return prisma.wellness.findMany({
     where: {
+      userId: uid(userId),
       calendarDate: {
         gte: toUtcCalendarDate(periodStart),
         lt: toUtcCalendarDate(periodEnd),
@@ -191,12 +219,14 @@ export async function listWellnessInPeriod(
 export async function attachSessionsToWellness(
   calendarDate: Date,
   wellnessId: string,
+  userId?: string,
 ) {
   const prisma = await getPrisma();
   const day = toUtcCalendarDate(calendarDate);
   const nextDay = new Date(day.getTime() + 24 * 60 * 60 * 1000);
   return prisma.session.updateMany({
     where: {
+      userId: uid(userId),
       occurredAt: { gte: day, lt: nextDay },
       wellnessId: null,
     },
@@ -264,8 +294,11 @@ export function pickMergeCandidate<T extends MergeCandidateSession>(
   return null;
 }
 
-export async function findMergeCandidate(input: MergeCandidateInput) {
-  const sessions = await listSessions();
+export async function findMergeCandidate(
+  input: MergeCandidateInput,
+  userId?: string,
+) {
+  const sessions = await listSessions(userId);
   return pickMergeCandidate(sessions, input);
 }
 
@@ -340,28 +373,40 @@ export async function findCheckpointByPeriod(
   type: CheckpointType,
   periodStart: Date,
   periodEnd: Date,
+  userId?: string,
 ) {
   const prisma = await getPrisma();
   return prisma.checkpoint.findUnique({
-    where: { type_periodStart_periodEnd: { type, periodStart, periodEnd } },
+    where: {
+      userId_type_periodStart_periodEnd: {
+        userId: uid(userId),
+        type,
+        periodStart,
+        periodEnd,
+      },
+    },
   });
 }
 
 export async function findCheckpointByGoalAndType(
   goalId: string,
   type: CheckpointType,
+  userId?: string,
 ) {
   const prisma = await getPrisma();
   return prisma.checkpoint.findFirst({
-    where: { goalId, type },
+    where: { userId: uid(userId), goalId, type },
     orderBy: { periodEnd: 'desc' },
   });
 }
 
-export async function listCheckpointsForGoal(goalId: string) {
+export async function listCheckpointsForGoal(
+  goalId: string,
+  userId?: string,
+) {
   const prisma = await getPrisma();
   return prisma.checkpoint.findMany({
-    where: { goalId },
+    where: { userId: uid(userId), goalId },
     orderBy: { periodEnd: 'asc' },
   });
 }
@@ -369,10 +414,11 @@ export async function listCheckpointsForGoal(goalId: string) {
 export async function findPriorCheckpoint(
   type: CheckpointType,
   beforeEnd: Date,
+  userId?: string,
 ) {
   const prisma = await getPrisma();
   return prisma.checkpoint.findFirst({
-    where: { type, periodEnd: { lt: beforeEnd } },
+    where: { userId: uid(userId), type, periodEnd: { lt: beforeEnd } },
     orderBy: { periodEnd: 'desc' },
   });
 }
@@ -383,6 +429,7 @@ export async function listPriorCheckpoints(
   beforeEnd: Date,
   take: number,
   goalId?: string | null,
+  userId?: string,
 ) {
   if (take <= 0) {
     return [];
@@ -390,6 +437,7 @@ export async function listPriorCheckpoints(
   const prisma = await getPrisma();
   return prisma.checkpoint.findMany({
     where: {
+      userId: uid(userId),
       type,
       periodEnd: { lt: beforeEnd },
       ...(goalId ? { goalId } : {}),
@@ -399,21 +447,25 @@ export async function listPriorCheckpoints(
   });
 }
 
-export async function createCheckpoint(data: {
-  type: CheckpointType;
-  periodStart: Date;
-  periodEnd: Date;
-  sessionCount: number;
-  durationS: number;
-  distanceM: number;
-  metricsJson: Prisma.InputJsonValue;
-  goalId?: string | null;
-  goalSnapshot?: Prisma.InputJsonValue | null;
-  sessionId?: string | null;
-}) {
+export async function createCheckpoint(
+  data: {
+    type: CheckpointType;
+    periodStart: Date;
+    periodEnd: Date;
+    sessionCount: number;
+    durationS: number;
+    distanceM: number;
+    metricsJson: Prisma.InputJsonValue;
+    goalId?: string | null;
+    goalSnapshot?: Prisma.InputJsonValue | null;
+    sessionId?: string | null;
+  },
+  userId?: string,
+) {
   const prisma = await getPrisma();
   return prisma.checkpoint.create({
     data: {
+      userId: uid(userId),
       type: data.type,
       periodStart: data.periodStart,
       periodEnd: data.periodEnd,
@@ -461,12 +513,124 @@ export async function markSummarySmsSent(summaryId: string) {
 export async function listSessionsInPeriod(
   periodStart: Date,
   periodEnd: Date,
+  userId?: string,
 ) {
   const prisma = await getPrisma();
   return prisma.session.findMany({
     where: {
+      userId: uid(userId),
       occurredAt: { gte: periodStart, lt: periodEnd },
     },
     orderBy: { occurredAt: 'asc' },
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Per-user credential + sync-state helpers (phase 1)                         */
+/* -------------------------------------------------------------------------- */
+
+export async function getDeviceCredential(userId: string) {
+  const prisma = await getPrisma();
+  return prisma.deviceCredential.findUnique({
+    where: { userId },
+  });
+}
+
+export async function upsertDeviceCredential(
+  userId: string,
+  data: {
+    garminTokenEnc: string;
+    garminUsername?: string | null;
+    tokenUpdatedAt?: Date;
+  },
+) {
+  const prisma = await getPrisma();
+  return prisma.deviceCredential.upsert({
+    where: { userId },
+    create: {
+      userId,
+      garminTokenEnc: data.garminTokenEnc,
+      garminUsername: data.garminUsername ?? null,
+      tokenUpdatedAt: data.tokenUpdatedAt ?? new Date(),
+    },
+    update: {
+      garminTokenEnc: data.garminTokenEnc,
+      ...(data.garminUsername !== undefined
+        ? { garminUsername: data.garminUsername }
+        : {}),
+      ...(data.tokenUpdatedAt !== undefined
+        ? { tokenUpdatedAt: data.tokenUpdatedAt }
+        : {}),
+    },
+  });
+}
+
+/** Active users that have a stored credential to sync. */
+export async function listSyncableUsers() {
+  const prisma = await getPrisma();
+  const users = await prisma.user.findMany({
+    where: { status: 'active' },
+  });
+  const result: string[] = [];
+  for (const user of users) {
+    const cred = await prisma.deviceCredential.findUnique({
+      where: { userId: user.id },
+      select: { id: true },
+    });
+    if (cred) result.push(user.id);
+  }
+  return result;
+}
+
+export async function getGarminSyncState(userId: string) {
+  const prisma = await getPrisma();
+  return prisma.garminSyncState.findUnique({
+    where: { userId },
+  });
+}
+
+export async function upsertGarminSyncState(
+  userId: string,
+  data: {
+    lastSyncAt?: Date | null;
+    lastSyncStatus?: SyncStatus;
+    needsReauth?: boolean;
+  },
+) {
+  const prisma = await getPrisma();
+  return prisma.garminSyncState.upsert({
+    where: { userId },
+    create: {
+      userId,
+      lastSyncAt: data.lastSyncAt ?? null,
+      lastSyncStatus: data.lastSyncStatus ?? 'ok',
+      needsReauth: data.needsReauth ?? false,
+    },
+    update: {
+      ...(data.lastSyncAt !== undefined ? { lastSyncAt: data.lastSyncAt } : {}),
+      ...(data.lastSyncStatus !== undefined
+        ? { lastSyncStatus: data.lastSyncStatus }
+        : {}),
+      ...(data.needsReauth !== undefined
+        ? { needsReauth: data.needsReauth }
+        : {}),
+    },
+  });
+}
+
+/** Flag a user for manual re-auth after a refresh failure. */
+export async function markSyncNeedsReauth(userId: string) {
+  return upsertGarminSyncState(userId, {
+    needsReauth: true,
+    lastSyncStatus: 'needs_reauth',
+  });
+}
+
+/** Record a successful sync and clear the re-auth flag. */
+export async function markSyncOk(userId: string, lastSyncAt = new Date()) {
+  return upsertGarminSyncState(userId, {
+    lastSyncAt,
+    lastSyncStatus: 'ok',
+    needsReauth: false,
   });
 }
