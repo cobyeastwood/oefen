@@ -30,6 +30,13 @@
         "command": "pnpm exec prisma migrate deploy --schema=libs/shared/database/prisma/schema.prisma",
         "cwd": "."
       }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm exec vitest run --config libs/shared/database/vitest.config.ts",
+        "cwd": "."
+      }
     }
   }
 }
