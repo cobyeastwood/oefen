@@ -303,10 +303,10 @@ export async function findMergeCandidate(
   return pickMergeCandidate(sessions, input);
 }
 
-export async function listActiveGoals() {
+export async function listActiveGoals(userId?: string) {
   const prisma = await getPrisma();
   const goals = await prisma.goal.findMany({
-    where: { status: 'active' },
+    where: { status: 'active', userId: uid(userId) },
     orderBy: { effectiveFrom: 'desc' },
   });
 
@@ -320,24 +320,28 @@ export async function listActiveGoals() {
 }
 
 /** Current goal tip (newest active goal that is not continued/superseded by another). */
-export async function getActiveGoalTip() {
-  const goals = await listActiveGoals();
+export async function getActiveGoalTip(userId?: string) {
+  const goals = await listActiveGoals(userId);
   return goals[0] ?? null;
 }
 
-export async function createGoal(data: {
-  targetMetric: string;
-  targetValue: number;
-  unit: string;
-  deadline?: Date | null;
-  note?: string | null;
-  effectiveFrom?: Date;
-  continuesId?: string | null;
-  supersedesId?: string | null;
-}) {
+export async function createGoal(
+  data: {
+    targetMetric: string;
+    targetValue: number;
+    unit: string;
+    deadline?: Date | null;
+    note?: string | null;
+    effectiveFrom?: Date;
+    continuesId?: string | null;
+    supersedesId?: string | null;
+  },
+  userId?: string,
+) {
   const prisma = await getPrisma();
   return prisma.goal.create({
     data: {
+      userId: uid(userId),
       targetMetric: data.targetMetric,
       targetValue: data.targetValue,
       unit: data.unit,
@@ -355,8 +359,8 @@ export async function updateGoalStatus(id: string, status: GoalStatus) {
   return prisma.goal.update({ where: { id }, data: { status } });
 }
 
-export async function getActiveGoalAt(at: Date) {
-  const goals = await listActiveGoals();
+export async function getActiveGoalAt(at: Date, userId?: string) {
+  const goals = await listActiveGoals(userId);
   return (
     goals
       .filter((goal) => goal.effectiveFrom.getTime() <= at.getTime())

@@ -6,16 +6,31 @@ vi.mock('./client', () => ({
 
 import { getPrisma } from './client';
 import { generateMasterKey } from './encryption';
+import { DEFAULT_USER_ID } from './user';
 import {
+  createCheckpoint,
+  createGoal,
+  createSession,
+  findCheckpointByPeriod,
+  findMergeCandidate,
+  getActiveGoalTip,
+  getCheckpointById,
   getDeviceCredential,
   getGarminSyncState,
+  listActiveGoals,
+  listCheckpointsForGoal,
+  listKnownActivityIds,
+  listSessions,
+  listSessionsInPeriod,
   listSyncableUsers,
   loadGarminCredential,
   markSyncNeedsReauth,
   markSyncOk,
   storeGarminCredential,
+  upsertActivity,
   upsertDeviceCredential,
   upsertGarminSyncState,
+  upsertWellness,
 } from './queries';
 
 const masterKey = Buffer.from(generateMasterKey(), 'base64url');
@@ -259,3 +274,189 @@ describe('storeGarminCredential / loadGarminCredential (encrypted round-trip)', 
     ).rejects.toThrow();
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* Phase 3: cross-tenant isolation — every scoped query pins `userId`         */
+/* -------------------------------------------------------------------------- */
+
+describe('per-user query isolation (no cross-tenant leakage)', () => {
+  it('listSessions scopes by userId', async () => {
+    const { session } = makeIsolationClient();
+    await listSessions('u-1');
+    expect(session.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'u-1' } }),
+    );
+  });
+  it('listSessionsInPeriod scopes by userId over the period', async () => {
+    const { session } = makeIsolationClient();
+    const start = new Date('2024-01-01T00:00:00.000Z');
+    const end = new Date('2024-02-01T00:00:00.000Z');
+    await listSessionsInPeriod(start, end, 'u-1');
+    expect(session.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 'u-1' }),
+      }),
+    );
+  });
+
+  it('createSession stamps the supplied userId', async () => {
+    const { session } = makeIsolationClient();
+    session.create.mockResolvedValue({ id: 's1' });
+    await createSession(
+      { occurredAt: new Date(), durationS: 100, distanceM: 1000 },
+      'u-1',
+    );
+    expect(session.create.mock.calls[0]?.[0].data.userId).toBe('u-1');
+  });
+
+  it('createSession defaults to DEFAULT_USER_ID when no userId is given', async () => {
+    const { session } = makeIsolationClient();
+    session.create.mockResolvedValue({ id: 's1' });
+    await createSession({ occurredAt: new Date(), durationS: 100, distanceM: 1000 });
+    expect(session.create.mock.calls[0]?.[0].data.userId).toBe(DEFAULT_USER_ID);
+  });
+
+  it('listKnownActivityIds only returns ids for the user (no cross-tenant set)', async () => {
+    const { activity } = makeIsolationClient();
+    activity.findMany.mockResolvedValue([
+      { garminActivityId: 101n },
+      { garminActivityId: 102n },
+    ] as never);
+    const ids = await listKnownActivityIds('u-1');
+    expect(Array.from(ids)).toEqual([101, 102]);
+    expect(activity.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'u-1' } }),
+    );
+  });
+
+  it('upsertActivity pins userId on both create and the composite key', async () => {
+    const { activity } = makeIsolationClient();
+    activity.upsert.mockResolvedValue({ id: 'a1' });
+    await upsertActivity(
+      {
+        garminActivityId: 42,
+        typeKey: 'run',
+        startTimeGmt: new Date(),
+        durationS: 100,
+        distanceM: 1000,
+      },
+      'u-1',
+    );
+    const call = activity.upsert.mock.calls[0]?.[0];
+    expect(call.where).toEqual({ userId_garminActivityId: { userId: 'u-1', garminActivityId: 42n } });
+    expect(call.create.userId).toBe('u-1');
+  });
+
+  it('upsertWellness pins userId on create and the composite key', async () => {
+    const { wellness } = makeIsolationClient();
+    wellness.upsert.mockResolvedValue({ id: 'w1' });
+    await upsertWellness(
+      {
+        calendarDate: new Date('2024-01-01T00:00:00.000Z'),
+        steps: 1000,
+        restingHeartRate: 55,
+      },
+      'u-1',
+    );
+    const call = wellness.upsert.mock.calls[0]?.[0];
+    expect(call.where).toEqual({
+      userId_calendarDate: { userId: 'u-1', calendarDate: expect.any(Date) },
+    });
+    expect(call.create.userId).toBe('u-1');
+  });
+
+  it('listActiveGoals / getActiveGoalTip scope by userId', async () => {
+    const { goal } = makeIsolationClient();
+    goal.findMany.mockResolvedValue([]);
+    await listActiveGoals('u-1');
+    await getActiveGoalTip('u-1');
+    expect(goal.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { status: 'active', userId: 'u-1' } }),
+    );
+  });
+
+  it('createGoal stamps userId', async () => {
+    const { goal } = makeIsolationClient();
+    goal.create.mockResolvedValue({ id: 'g1' });
+    await createGoal({ targetMetric: 'run', targetValue: 1, unit: 'km' }, 'u-1');
+    expect(goal.create.mock.calls[0]?.[0].data.userId).toBe('u-1');
+  });
+
+  it('findCheckpointByPeriod pins the composite userId key', async () => {
+    const { checkpoint } = makeIsolationClient();
+    checkpoint.findUnique.mockResolvedValue(null);
+    await findCheckpointByPeriod(
+      'weekly',
+      new Date('2024-01-01T00:00:00.000Z'),
+      new Date('2024-01-08T00:00:00.000Z'),
+      'u-1',
+    );
+    const call = checkpoint.findUnique.mock.calls[0]?.[0];
+    expect(call.where).toMatchObject({ userId_type_periodStart_periodEnd: { userId: 'u-1' } });
+  });
+
+  it('listCheckpointsForGoal scopes by userId', async () => {
+    const { checkpoint } = makeIsolationClient();
+    checkpoint.findMany.mockResolvedValue([]);
+    await listCheckpointsForGoal('goal-1', 'u-1');
+    expect(checkpoint.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'u-1', goalId: 'goal-1' } }),
+    );
+  });
+
+  it('createCheckpoint stamps userId', async () => {
+    const { checkpoint } = makeIsolationClient();
+    checkpoint.create.mockResolvedValue({ id: 'cp1' });
+    await createCheckpoint(
+      {
+        type: 'weekly',
+        periodStart: new Date('2024-01-01T00:00:00.000Z'),
+        periodEnd: new Date('2024-01-08T00:00:00.000Z'),
+        sessionCount: 3,
+        durationS: 1000,
+        distanceM: 30000,
+        metricsJson: {},
+        goalId: 'goal-1',
+        goalSnapshot: null,
+        sessionId: null,
+      },
+      'u-1',
+    );
+    expect(checkpoint.create.mock.calls[0]?.[0].data.userId).toBe('u-1');
+  });
+
+  it('getCheckpointById reads by id only (id is unique across tenants)', async () => {
+    const { checkpoint } = makeIsolationClient();
+    checkpoint.findUnique.mockResolvedValue({ id: 'cp1', userId: 'u-1' } as never);
+    const cp = await getCheckpointById('cp1');
+    expect(cp).toMatchObject({ id: 'cp1', userId: 'u-1' });
+    expect(checkpoint.findUnique).toHaveBeenCalledWith({ where: { id: 'cp1' } });
+  });
+});
+
+/**
+ * Minimal multi-model client stub for the isolation tests. Each model is a bag
+ * of mock methods; unmocked models are not created and must not be accessed.
+ */
+function makeIsolationClient() {
+  const session = { findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() };
+  const activity = { findMany: vi.fn(), upsert: vi.fn() };
+  const wellness = { upsert: vi.fn(), findMany: vi.fn() };
+  const goal = { findMany: vi.fn(), create: vi.fn(), update: vi.fn() };
+  const checkpoint = { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() };
+  const deviceCredential = { findUnique: vi.fn(), upsert: vi.fn() };
+  const garminSyncState = { findUnique: vi.fn(), upsert: vi.fn() };
+  const user = { findMany: vi.fn(), upsert: vi.fn(), findUnique: vi.fn() };
+  const client = {
+    session,
+    activity,
+    wellness,
+    goal,
+    checkpoint,
+    deviceCredential,
+    garminSyncState,
+    user,
+  };
+  vi.mocked(getPrisma).mockResolvedValue(client as never);
+  return { session, activity, wellness, goal, checkpoint };
+}

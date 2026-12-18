@@ -30,6 +30,7 @@ async function detect(ctx: DetectorContext): Promise<FreezeResult[]> {
         goalId: ctx.goal.id,
         goal: ctx.goal,
         invokeSummary: ctx.invokeSummary,
+        userId: ctx.userId,
       },
     );
     if (result.created) {

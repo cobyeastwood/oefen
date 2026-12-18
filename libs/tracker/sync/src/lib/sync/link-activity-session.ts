@@ -15,18 +15,22 @@ import type { ActivityDraft } from './types';
 export async function linkActivity(
   activity: ActivityDraft,
   sessionId: string,
+  userId?: string,
 ) {
-  await upsertActivity({
-    garminActivityId: activity.externalId,
-    typeKey: activity.typeKey,
-    name: activity.title,
-    startTimeGmt: activity.occurredAt,
-    durationS: activity.durationS,
-    distanceM: activity.distanceM,
-    avgHr: activity.avgHr,
-    maxHr: activity.maxHr,
-    sessionId,
-  });
+  await upsertActivity(
+    {
+      garminActivityId: activity.externalId,
+      typeKey: activity.typeKey,
+      name: activity.title,
+      startTimeGmt: activity.occurredAt,
+      durationS: activity.durationS,
+      distanceM: activity.distanceM,
+      avgHr: activity.avgHr,
+      maxHr: activity.maxHr,
+      sessionId,
+    },
+    userId,
+  );
 }
 
 /** Merge an incoming activity into an existing session and link the Activity. */
@@ -35,13 +39,14 @@ export async function mergeIntoExistingSession(
   existing: SessionFields,
   incoming: ActivityDraft,
   knownIds: Set<number>,
+  userId?: string,
 ) {
   const merged = mergeSessionFields(existing, incoming);
   await updateSession(sessionId, {
     ...toSessionFields(merged),
     source: 'merged',
   });
-  await linkActivity(incoming, sessionId);
+  await linkActivity(incoming, sessionId, userId);
   knownIds.add(incoming.externalId);
 }
 
@@ -49,11 +54,15 @@ export async function mergeIntoExistingSession(
 export async function createNewSession(
   activity: ActivityDraft,
   knownIds: Set<number>,
+  userId?: string,
 ) {
-  const session = await createSession({
-    ...toSessionFields(activity),
-    source: 'garmin',
-  });
-  await linkActivity(activity, session.id);
+  const session = await createSession(
+    {
+      ...toSessionFields(activity),
+      source: 'garmin',
+    },
+    userId,
+  );
+  await linkActivity(activity, session.id, userId);
   knownIds.add(activity.externalId);
 }

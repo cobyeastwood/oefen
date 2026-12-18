@@ -11,16 +11,20 @@ import type { ActivityDraft } from './types';
 async function ingestActivity(
   activity: ActivityDraft,
   knownIds: Set<number>,
+  userId?: string,
 ): Promise<boolean> {
   if (knownIds.has(activity.externalId)) {
     return false;
   }
 
-  const candidate = await findMergeCandidate({
-    sport: activity.sport,
-    occurredAt: activity.occurredAt,
-    durationS: activity.durationS,
-  });
+  const candidate = await findMergeCandidate(
+    {
+      sport: activity.sport,
+      occurredAt: activity.occurredAt,
+      durationS: activity.durationS,
+    },
+    userId,
+  );
 
   if (candidate) {
     await mergeIntoExistingSession(
@@ -28,11 +32,12 @@ async function ingestActivity(
       toSessionFields(candidate),
       activity,
       knownIds,
+      userId,
     );
     return true;
   }
 
-  await createNewSession(activity, knownIds);
+  await createNewSession(activity, knownIds, userId);
   return true;
 }
 
@@ -45,12 +50,13 @@ type IngestActivitiesResult = {
 export async function ingestActivities(
   activities: ActivityDraft[],
   knownActivityIds: Set<number>,
+  userId?: string,
 ): Promise<IngestActivitiesResult> {
   const unknown = filterUnknownActivities(activities, knownActivityIds);
   let ingested = 0;
 
   for (const activity of unknown) {
-    if (await ingestActivity(activity, knownActivityIds)) {
+    if (await ingestActivity(activity, knownActivityIds, userId)) {
       ingested += 1;
     }
   }

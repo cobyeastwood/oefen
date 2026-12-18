@@ -14,8 +14,9 @@ type FetchRunningActivitiesResult = {
 export async function fetchRunningActivities(
   client: GarminConnectClient,
   since: Date,
+  options: { userId?: string } = {},
 ): Promise<FetchRunningActivitiesResult> {
-  const knownActivityIds = await listKnownActivityIds();
+  const knownActivityIds = await listKnownActivityIds(options.userId);
   const rawActivities = await pullActivities(client);
   const filteredActivities = filterPulledActivities(rawActivities, {
     knownActivityIds,

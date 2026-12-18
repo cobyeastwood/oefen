@@ -87,6 +87,7 @@ async function detect(ctx: DetectorContext): Promise<FreezeResult[]> {
         goal: ctx.goal,
         milestone: decision.milestone,
         invokeSummary: ctx.invokeSummary,
+        userId: ctx.userId,
       },
     ),
   ];

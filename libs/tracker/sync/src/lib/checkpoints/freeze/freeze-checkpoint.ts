@@ -20,12 +20,21 @@ export async function freezeCheckpoint(
   periodEnd: Date,
   attachments: FreezeAttachments = {},
 ): Promise<FreezeResult> {
-  const existing = await findCheckpointByPeriod(type, periodStart, periodEnd);
+  const existing = await findCheckpointByPeriod(
+    type,
+    periodStart,
+    periodEnd,
+    attachments.userId,
+  );
   if (existing) {
     return { created: false, checkpointId: existing.id };
   }
 
-  const sessions = await listSessionsInPeriod(periodStart, periodEnd);
+  const sessions = await listSessionsInPeriod(
+    periodStart,
+    periodEnd,
+    attachments.userId,
+  );
   const resolved = await resolveFreezeGoal(periodEnd, attachments);
 
   const created = await createFrozenCheckpoint({
@@ -36,6 +45,7 @@ export async function freezeCheckpoint(
     ...resolved,
     sessionId: attachments.sessionId,
     milestone: attachments.milestone,
+    userId: attachments.userId,
   });
 
   if (created.created && created.checkpointId) {

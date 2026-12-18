@@ -39,6 +39,7 @@ async function detect(ctx: DetectorContext): Promise<FreezeResult[]> {
       goal: ctx.goal,
       sessionId: hit.sessionId,
       invokeSummary: ctx.invokeSummary,
+      userId: ctx.userId,
     },
   );
 
