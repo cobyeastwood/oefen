@@ -5,15 +5,20 @@ vi.mock('./client', () => ({
 }));
 
 import { getPrisma } from './client';
+import { generateMasterKey } from './encryption';
 import {
   getDeviceCredential,
   getGarminSyncState,
   listSyncableUsers,
+  loadGarminCredential,
   markSyncNeedsReauth,
   markSyncOk,
+  storeGarminCredential,
   upsertDeviceCredential,
   upsertGarminSyncState,
 } from './queries';
+
+const masterKey = Buffer.from(generateMasterKey(), 'base64url');
 
 /**
  * Phase 1: per-user credential + sync-state helpers.
@@ -184,5 +189,73 @@ describe('getGarminSyncState', () => {
     expect(garminSyncState.findUnique).toHaveBeenCalledWith({
       where: { userId: 'u-1' },
     });
+  });
+});
+
+describe('storeGarminCredential / loadGarminCredential (encrypted round-trip)', () => {
+  type StoredRow = {
+    id: string;
+    garminTokenEnc: string;
+    garminUsername: string | null;
+  };
+
+  it('stores encrypted token JSON and decrypts it back, without leaking the plaintext', async () => {
+    const tokensJson = JSON.stringify({ oauth1: 'a', oauth2: 'b' });
+    let stored: StoredRow | null = null;
+
+    // upsert (store) writes ciphertext; findUnique (load) returns that row.
+    const { deviceCredential } = makeClient();
+    deviceCredential.upsert.mockImplementation(
+      async (args: { create: Omit<StoredRow, 'id'> }) => {
+        stored = { id: 'c1', ...args.create };
+        return stored;
+      },
+    );
+    deviceCredential.findUnique.mockImplementation(async () => stored);
+
+    await storeGarminCredential('u-1', tokensJson, {
+      key: masterKey,
+      username: 'me@garmin.com',
+    });
+
+    // The plaintext refresh token must NOT be present at rest.
+    expect(stored).not.toBeNull();
+    if (stored) {
+      expect(stored.garminTokenEnc).not.toContain(tokensJson);
+      expect(stored.garminUsername).toBe('me@garmin.com');
+    }
+
+    const loaded = await loadGarminCredential('u-1', masterKey);
+    expect(loaded).toEqual({ tokensJson, username: 'me@garmin.com' });
+  });
+
+  it('loadGarminCredential returns null when no credential exists', async () => {
+    const { deviceCredential } = makeClient();
+    deviceCredential.findUnique.mockResolvedValue(null);
+
+    const loaded = await loadGarminCredential('u-1', masterKey);
+    expect(loaded).toBeNull();
+  });
+
+  it('loadGarminCredential throws when the key is wrong (GCM auth mismatch)', async () => {
+    const tokensJson = JSON.stringify({ oauth1: 'a' });
+    const { deviceCredential } = makeClient();
+    let stored: StoredRow | null = null;
+    deviceCredential.upsert.mockImplementation(
+      async (args: { create: Omit<StoredRow, 'id'> }) => {
+        stored = { id: 'c1', ...args.create };
+        return stored;
+      },
+    );
+    deviceCredential.findUnique.mockImplementation(async () => stored);
+
+    await storeGarminCredential('u-1', tokensJson, {
+      key: masterKey,
+      username: 'me@garmin.com',
+    });
+
+    await expect(
+      loadGarminCredential('u-1', Buffer.from(generateMasterKey(), 'base64url')),
+    ).rejects.toThrow();
   });
 });

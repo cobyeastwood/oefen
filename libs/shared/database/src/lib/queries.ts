@@ -7,6 +7,7 @@ import type {
 } from '@prisma/client';
 
 import { getPrisma } from './client';
+import { decrypt, encrypt, type MasterKey } from './encryption';
 import { DEFAULT_USER_ID } from './user';
 
 export type GoalSnapshot = {
@@ -633,4 +634,43 @@ export async function markSyncOk(userId: string, lastSyncAt = new Date()) {
     lastSyncStatus: 'ok',
     needsReauth: false,
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Encrypted credential storage (phase 2): AES-256-GCM, tokens only           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Persist a user's Garmin OAuth refresh token (JSON-serialized) as AES-256-GCM
+ * ciphertext. The Garmin password is never stored — only the refresh token.
+ */
+export async function storeGarminCredential(
+  userId: string,
+  tokensJson: string,
+  opts: { key: MasterKey; username?: string | null },
+) {
+  const garminTokenEnc = encrypt(tokensJson, opts.key);
+  return upsertDeviceCredential(userId, {
+    garminTokenEnc,
+    garminUsername: opts.username ?? null,
+  });
+}
+
+/**
+ * Load and decrypt a user's stored Garmin refresh token. Returns `null` when no
+ * credential exists. Throws when the ciphertext is corrupted or the key is wrong
+ * (GCM auth-tag mismatch).
+ */
+export async function loadGarminCredential(
+  userId: string,
+  key: MasterKey,
+): Promise<{ tokensJson: string; username: string | null } | null> {
+  const cred = await getDeviceCredential(userId);
+  if (!cred) {
+    return null;
+  }
+  return {
+    tokensJson: decrypt(cred.garminTokenEnc, key),
+    username: cred.garminUsername,
+  };
 }
