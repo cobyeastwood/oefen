@@ -1,6 +1,6 @@
 import { cx } from './ui';
 
-export type AppTab = 'goal' | 'settings';
+export type AppTab = 'goal' | 'progress' | 'settings';
 
 type AppNavProps = {
   active: AppTab;
@@ -13,6 +13,7 @@ export function AppNav({ active, onChange }: AppNavProps) {
       {(
         [
           ['goal', 'Goal'],
+          ['progress', 'Progress'],
           ['settings', 'Settings'],
         ] as const
       ).map(([tab, label]) => {
