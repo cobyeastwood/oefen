@@ -6,18 +6,22 @@ import type { SetGoalInput } from './types';
 
 export type { GoalRevision, SetGoalInput } from './types';
 
-async function createActiveTip(input: SetGoalInput, effectiveFrom: Date) {
-  await abandonOtherActiveTips();
-  return createGoalFromInput(input, effectiveFrom);
+async function createActiveTip(
+  input: SetGoalInput,
+  effectiveFrom: Date,
+  userId?: string,
+) {
+  await abandonOtherActiveTips(undefined, userId);
+  return createGoalFromInput(input, effectiveFrom, undefined, userId);
 }
 
-/** Create or revise the active goal tip. */
-export async function setGoal(input: SetGoalInput) {
-  const activeGoal = await getActiveGoalTip();
+/** Create or revise the active goal tip for `userId`. */
+export async function setGoal(input: SetGoalInput, userId?: string) {
+  const activeGoal = await getActiveGoalTip(userId);
   const effectiveFrom = new Date();
 
   if (!activeGoal) {
-    return { goal: await createActiveTip(input, effectiveFrom) };
+    return { goal: await createActiveTip(input, effectiveFrom, userId) };
   }
 
   if (!input.revision) {
@@ -26,14 +30,14 @@ export async function setGoal(input: SetGoalInput) {
 
   if (input.revision === 'replace') {
     await updateGoalStatus(activeGoal.id, 'abandoned');
-    return { goal: await createActiveTip(input, effectiveFrom) };
+    return { goal: await createActiveTip(input, effectiveFrom, userId) };
   }
 
   if (input.revision === 'update') {
     const goal = await createGoalFromInput(input, effectiveFrom, {
       continuesId: activeGoal.id,
-    });
-    await abandonOtherActiveTips(goal.id);
+    }, userId);
+    await abandonOtherActiveTips(goal.id, userId);
     return { goal };
   }
 
