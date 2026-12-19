@@ -5,6 +5,13 @@
   "projectType": "application",
   "tags": ["type:app", "platform:lambda", "bundle:worker"],
   "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm exec vitest run --config apps/worker/vitest.config.ts",
+        "cwd": "."
+      }
+    },
     "build": {
       "executor": "@nx/esbuild:esbuild",
       "outputs": ["{options.outputPath}"],

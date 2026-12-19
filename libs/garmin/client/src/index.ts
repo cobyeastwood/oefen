@@ -6,3 +6,4 @@ export {
   passwordLoginAllowed,
   type GarminTokens,
 } from './lib/garmin-connect-client';
+export { isAuthError } from './lib/garmin-request';

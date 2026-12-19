@@ -1,4 +1,5 @@
-export { syncGarmin } from './sync-garmin';
+export { syncGarmin, type SyncGarminOptions } from './sync-garmin';
+export { type SyncUser } from './types';
 export {
   storeGarminLogin,
   type StoreGarminLoginInput,
