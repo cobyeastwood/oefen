@@ -43,6 +43,7 @@ import {
 } from './api';
 import { AppShell } from './app-shell';
 import type { AppTab } from './app-nav';
+import { ProgressPage } from './progress-page';
 import { SettingsPage } from './settings-page';
 import {
   affixClass,
@@ -678,6 +679,8 @@ export function App() {
           ) : null}
         </div>
       </main>
+
+      {tab === 'progress' ? <ProgressPage /> : null}
 
       <div className={cx(tab !== 'settings' && 'hidden')}>
         <SettingsPage

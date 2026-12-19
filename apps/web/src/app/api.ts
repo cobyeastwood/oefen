@@ -52,6 +52,35 @@ export function getGoals() {
   return request<{ goals: Goal[] }>('/api/goals');
 }
 
+export type ProgressSummary = {
+  content: string;
+  promptVersion: string;
+  smsSentAt: string | null;
+};
+
+export type Checkpoint = {
+  id: string;
+  type: string;
+  periodStart: string;
+  periodEnd: string;
+  sessionCount: number;
+  durationS: number;
+  distanceM: number;
+  metricsJson: unknown;
+  pace: unknown;
+  milestone: number | null;
+  volumeDelta: unknown;
+  goalId: string | null;
+  goalSnapshot: unknown;
+  sessionId: string | null;
+  createdAt: string;
+  summary?: ProgressSummary;
+};
+
+export function getCheckpoints() {
+  return request<{ checkpoints: Checkpoint[] }>('/api/checkpoints');
+}
+
 type SetGoalRequest = Omit<SetGoalInput, 'deadline'> & {
   deadline?: string | null;
 };
