@@ -14,6 +14,4 @@ export type FreezeAttachments = {
   milestone?: DeadlineMilestone;
   /** Override default in-process summary generation (e.g. worker Lambda invoke). */
   invokeSummary?: SummaryInvoker;
-  /** Owning user; threads into the checkpoint/session writes for isolation. */
-  userId?: string;
 };

@@ -29,7 +29,6 @@ type CreateFrozenCheckpointInput = {
   goalSnapshot: GoalSnapshot | null;
   sessionId?: string | null;
   milestone?: DeadlineMilestone;
-  userId?: string;
 };
 
 function weeksMeetingTargetFromPriors(input: {
@@ -68,7 +67,6 @@ export async function createFrozenCheckpoint(
     input.periodEnd,
     4,
     input.goalId,
-    input.userId,
   );
 
   const weeksMeetingTarget = weeksMeetingTargetFromPriors({
@@ -95,21 +93,18 @@ export async function createFrozenCheckpoint(
   }
 
   try {
-    const checkpoint = await createCheckpoint(
-      {
-        type: input.type,
-        periodStart: input.periodStart,
-        periodEnd: input.periodEnd,
-        sessionCount: totals.sessionCount,
-        durationS: totals.durationS,
-        distanceM: totals.distanceM,
-        metricsJson: metrics,
-        goalId: input.goalId,
-        goalSnapshot: input.goalSnapshot,
-        sessionId: input.sessionId ?? null,
-      },
-      input.userId,
-    );
+    const checkpoint = await createCheckpoint({
+      type: input.type,
+      periodStart: input.periodStart,
+      periodEnd: input.periodEnd,
+      sessionCount: totals.sessionCount,
+      durationS: totals.durationS,
+      distanceM: totals.distanceM,
+      metricsJson: metrics,
+      goalId: input.goalId,
+      goalSnapshot: input.goalSnapshot,
+      sessionId: input.sessionId ?? null,
+    });
     return { created: true, checkpointId: checkpoint.id };
   } catch (error) {
     if (!isUniqueViolation(error)) {
@@ -119,7 +114,6 @@ export async function createFrozenCheckpoint(
       input.type,
       input.periodStart,
       input.periodEnd,
-      input.userId,
     );
     return { created: false, checkpointId: raced?.id };
   }

@@ -34,26 +34,17 @@ enum UserStatus {
 }
 
 model User {
-  id        String     @id @default(uuid())
+  id        String     @id @default("default")
   phoneE164 String?    @map("phone_e164")
   status    UserStatus @default(active)
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
-
-  sessions         Session[]
-  activities       Activity[]
-  wellness         Wellness[]
-  checkpoints      Checkpoint[]
-  goals              Goal[]
-  deviceCredential DeviceCredential?
-  garminSyncState  GarminSyncState?
 
   @@map("users")
 }
 
 model Session {
   id         String        @id @default(cuid())
-  userId     String        @map("user_id")
   sport      String        @default("run")
   occurredAt DateTime      @map("occurred_at")
   durationS  Int           @map("duration_s")
@@ -68,19 +59,16 @@ model Session {
   createdAt  DateTime      @default(now()) @map("created_at")
   updatedAt  DateTime      @updatedAt @map("updated_at")
 
-  wellness   Wellness?  @relation(fields: [wellnessId], references: [id])
-  user       User       @relation(fields: [userId], references: [id])
+  wellness   Wellness?     @relation(fields: [wellnessId], references: [id])
   activities Activity[]
 
   @@index([wellnessId])
-  @@index([userId])
   @@map("sessions")
 }
 
 model Activity {
   id               String   @id @default(cuid())
-  userId           String   @map("user_id")
-  garminActivityId BigInt   @map("garmin_activity_id")
+  garminActivityId BigInt   @unique @map("garmin_activity_id")
   typeKey          String   @map("type_key")
   name             String?
   startTimeGmt     DateTime @map("start_time_gmt")
@@ -93,18 +81,14 @@ model Activity {
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   session Session? @relation(fields: [sessionId], references: [id])
-  user    User     @relation(fields: [userId], references: [id])
 
-  @@unique([userId, garminActivityId])
   @@index([sessionId])
-  @@index([userId])
   @@map("activities")
 }
 
 model Wellness {
   id                String   @id @default(cuid())
-  userId            String   @map("user_id")
-  calendarDate      DateTime @map("calendar_date") @db.Date
+  calendarDate      DateTime @unique @db.Date @map("calendar_date")
   steps             Int?
   sleepSeconds      Int?     @map("sleep_seconds")
   deepSleepSeconds  Int?     @map("deep_sleep_seconds")
@@ -120,16 +104,12 @@ model Wellness {
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   sessions Session[]
-  user     User      @relation(fields: [userId], references: [id])
 
-  @@unique([userId, calendarDate])
-  @@index([userId])
   @@map("wellness")
 }
 
 model Goal {
   id            String     @id @default(cuid())
-  userId        String     @map("user_id")
   effectiveFrom DateTime   @default(now()) @map("effective_from")
   targetMetric  String     @map("target_metric")
   targetValue   Float      @map("target_value")
@@ -142,15 +122,11 @@ model Goal {
   createdAt     DateTime   @default(now()) @map("created_at")
   updatedAt     DateTime   @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id])
-
-  @@index([userId])
   @@map("goals")
 }
 
 model Checkpoint {
   id           String         @id @default(cuid())
-  userId       String         @map("user_id")
   type         CheckpointType
   periodStart  DateTime       @map("period_start")
   periodEnd    DateTime       @map("period_end")
@@ -160,15 +136,11 @@ model Checkpoint {
   metricsJson  Json           @map("metrics_json")
   goalId       String?        @map("goal_id")
   goalSnapshot Json?          @map("goal_snapshot")
-  sessionId    String?        @map("session_id")
+  sessionId    String?        @unique @map("session_id")
   createdAt    DateTime       @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id])
-
-  @@unique([userId, type, periodStart, periodEnd])
+  @@unique([type, periodStart, periodEnd])
   @@index([goalId, type])
-  @@index([sessionId])
-  @@index([userId])
   @@map("checkpoints")
 }
 
@@ -181,49 +153,4 @@ model Summary {
   createdAt     DateTime  @default(now()) @map("created_at")
 
   @@map("summaries")
-}
-
-enum SyncStatus {
-  ok
-  needs_reauth
-  error
-}
-
-/**
- * One row per user. Holds the encrypted Garmin oauth refresh token so the worker
- * can refresh it from Lambda (connectapi works there; sso password login does
- * not). The Garmin *password* is never stored — recovery is via needs_reauth.
- */
-model DeviceCredential {
-  id             String   @id @default(cuid())
-  userId         String   @unique @map("user_id")
-  garminUsername String?  @map("garmin_username")
-  garminTokenEnc String   @map("garmin_token_enc")
-  tokenUpdatedAt DateTime @map("token_updated_at")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
-
-  user User @relation(fields: [userId], references: [id])
-
-  @@index([userId])
-  @@map("device_credentials")
-}
-
-/**
- * Per-user sync bookkeeping. Drives worker fan-out and the needs_reauth
- * recovery path (mark a user when refresh fails; the user reconnects from the UI).
- */
-model GarminSyncState {
-  id             String     @id @default(cuid())
-  userId         String     @unique @map("user_id")
-  lastSyncAt     DateTime?  @map("last_sync_at")
-  lastSyncStatus SyncStatus @default(ok) @map("last_sync_status")
-  needsReauth    Boolean    @default(false) @map("needs_reauth")
-  createdAt      DateTime   @default(now()) @map("created_at")
-  updatedAt      DateTime   @updatedAt @map("updated_at")
-
-  user User @relation(fields: [userId], references: [id])
-
-  @@index([userId])
-  @@map("garmin_sync_states")
 }

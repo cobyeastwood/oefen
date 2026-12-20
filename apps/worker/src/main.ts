@@ -1,6 +1,7 @@
 import type { Handler } from 'aws-lambda';
+import { getUser, isUserSyncEnabled } from '@oefen/shared/database';
+import { syncGarmin } from '@oefen/tracker/sync';
 
-import { syncAllUsers } from './lib/sync-all-users';
 import { invokeSummary } from './lib/invoke-summary';
 import {
   assertTokensLoaded,
@@ -13,6 +14,7 @@ import {
 } from './lib/persist-garmin-tokens';
 import { disconnectPrisma } from './lib/prisma';
 
+type SyncUser = Awaited<ReturnType<typeof getUser>>;
 type OkBody = Record<string, unknown>;
 
 function okResponse(body: OkBody) {
@@ -26,6 +28,26 @@ async function prepareWorker(): Promise<void> {
   await loadWorkerConfig();
   logWorkerConfigReady();
   assertTokensLoaded();
+}
+
+async function runGarminSync(user: SyncUser, startedAt: number) {
+  const result = await syncGarmin(user, {
+    onAuthenticated: captureAndPersistTokens,
+    onSyncComplete: captureAndPersistTokens,
+    invokeSummary,
+  });
+
+  console.log('[worker] Sync completed', {
+    durationMs: Date.now() - startedAt,
+    fetched: result.fetched,
+    ingested: result.ingested,
+    skipped: result.skipped,
+    wellness: result.wellness,
+    detectorsCreated: result.detectors.createdCount,
+    lastSyncAt: result.lastSyncAt,
+  });
+
+  return result;
 }
 
 async function cleanupWorker(): Promise<void> {
@@ -44,25 +66,18 @@ export const handler: Handler = async (event) => {
   try {
     await prepareWorker();
 
-    // Fan out the sync across every syncable user. Each user is independent:
-    // one user's failure (including an auth failure that marks them
-    // needs_reauth) never aborts the others.
-    const summary = await syncAllUsers({
-      onAuthenticated: captureAndPersistTokens,
-      onSyncComplete: captureAndPersistTokens,
-      invokeSummary,
-    });
+    const user = await getUser();
+    if (!isUserSyncEnabled(user.status)) {
+      console.log('[worker] Sync skipped — user status not enabled', {
+        status: user.status,
+      });
+      return okResponse({ skipped: true, reason: user.status });
+    }
 
-    console.log('[worker] Fan-out complete', {
-      durationMs: Date.now() - startedAt,
-      synced: summary.synced,
-      needsReauth: summary.needsReauth,
-      errors: summary.errors,
-    });
-
-    return okResponse(summary);
+    const result = await runGarminSync(user, startedAt);
+    return okResponse(result);
   } catch (error) {
-    console.error('[worker] Invoke failed', {
+    console.error('[worker] Sync failed', {
       durationMs: Date.now() - startedAt,
       error,
     });

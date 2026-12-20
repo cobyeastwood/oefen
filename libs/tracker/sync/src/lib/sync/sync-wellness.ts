@@ -15,14 +15,13 @@ export async function syncWellness(
   client: GarminConnectClient,
   activities: ActivityDraft[],
   now = new Date(),
-  options: { userId?: string } = {},
 ): Promise<SyncWellnessResult> {
   const dates = collectWellnessDates(activities, now);
   let upserted = 0;
 
   for (const calendarDate of dates) {
     const payload = await fetchWellnessForDay(client, calendarDate);
-    await persistWellnessDay(payload, options.userId);
+    await persistWellnessDay(payload);
     upserted += 1;
   }
 

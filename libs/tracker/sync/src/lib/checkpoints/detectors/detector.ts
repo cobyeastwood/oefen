@@ -13,8 +13,6 @@ export type DetectorContext = {
   sessions: Session[];
   /** When set, used to kick off summary after a freeze (e.g. Lambda invoke). */
   invokeSummary?: SummaryInvoker;
-  /** Owning user; threads into every checkpoint/session write for isolation. */
-  userId?: string;
 };
 
 /**

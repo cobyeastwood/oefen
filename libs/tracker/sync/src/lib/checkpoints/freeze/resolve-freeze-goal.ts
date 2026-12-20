@@ -14,7 +14,7 @@ export async function resolveFreezeGoal(
   periodEnd: Date,
   attachments: FreezeAttachments,
 ): Promise<ResolvedFreezeGoal> {
-  const goal = attachments.goal ?? (await getActiveGoalAt(periodEnd, attachments.userId));
+  const goal = attachments.goal ?? (await getActiveGoalAt(periodEnd));
   return {
     goal,
     goalId: attachments.goalId ?? goal?.id ?? null,

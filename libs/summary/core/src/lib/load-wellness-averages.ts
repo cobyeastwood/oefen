@@ -10,8 +10,7 @@ import {
 export async function loadWellnessAverages(
   periodStart: Date,
   periodEnd: Date,
-  userId?: string,
 ): Promise<WellnessAverages> {
-  const rows = await listWellnessInPeriod(periodStart, periodEnd, userId);
+  const rows = await listWellnessInPeriod(periodStart, periodEnd);
   return wellnessAverages({ periodStart, periodEnd, rows });
 }

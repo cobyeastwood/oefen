@@ -26,17 +26,16 @@ export async function loadSummaryContext(
   }
 
   const [prior, activeGoal, wellness] = await Promise.all([
-    findPriorCheckpoint(checkpoint.type, checkpoint.periodEnd, checkpoint.userId),
-    getActiveGoalAt(checkpoint.periodEnd, checkpoint.userId),
+    findPriorCheckpoint(checkpoint.type, checkpoint.periodEnd),
+    getActiveGoalAt(checkpoint.periodEnd),
     loadWellnessAverages(
       checkpoint.periodStart,
       checkpoint.periodEnd,
-      checkpoint.userId,
     ),
   ]);
 
   const priorWellness = prior
-    ? await loadWellnessAverages(prior.periodStart, prior.periodEnd, checkpoint.userId)
+    ? await loadWellnessAverages(prior.periodStart, prior.periodEnd)
     : null;
 
   const goalTarget =

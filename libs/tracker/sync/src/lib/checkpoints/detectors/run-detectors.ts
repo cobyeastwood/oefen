@@ -26,15 +26,13 @@ type RunDetectorsResult = {
 
 type RunDetectorsOptions = {
   invokeSummary?: SummaryInvoker;
-  /** Owning user; scopes goal/checkpoint/session lookups for isolation. */
-  userId?: string;
 };
 
 async function buildDetectorContext(
   now: Date,
   options: RunDetectorsOptions = {},
 ): Promise<DetectorContext> {
-  const goal = await getActiveGoalTip(options.userId);
+  const goal = await getActiveGoalTip();
 
   if (!goal) {
     return {
@@ -43,13 +41,12 @@ async function buildDetectorContext(
       checkpoints: [],
       sessions: [],
       invokeSummary: options.invokeSummary,
-      userId: options.userId,
     };
   }
 
   const [checkpoints, allSessions] = await Promise.all([
-    listCheckpointsForGoal(goal.id, options.userId),
-    listSessions(options.userId),
+    listCheckpointsForGoal(goal.id),
+    listSessions(),
   ]);
 
   const sessions = filterSessionsInWindow(
@@ -64,7 +61,6 @@ async function buildDetectorContext(
     checkpoints,
     sessions,
     invokeSummary: options.invokeSummary,
-    userId: options.userId,
   };
 }
 
