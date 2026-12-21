@@ -4,5 +4,13 @@
   "sourceRoot": "libs/summary/core/src",
   "projectType": "library",
   "tags": ["type:lib", "scope:summary", "bundle:worker"],
-  "targets": {}
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm exec vitest run --config libs/summary/core/vitest.config.ts",
+        "cwd": "."
+      }
+    }
+  }
 }

@@ -1,4 +1,9 @@
-import { getSummaryAgent } from './agent';
+import {
+  getMissingSummaryCredentials,
+  getSummaryAgent,
+  hasSummaryCredentials,
+  resolveSummaryModelConfig,
+} from './agent';
 import { buildSummaryPrompt } from './build-summary-prompt';
 import { dispatchSummarySms } from './dispatch-summary-sms';
 import { loadSummaryContext } from './load-summary-context';
@@ -21,9 +26,12 @@ async function generateSummaryText(prompt: string): Promise<string> {
 
 /** Load context → prompt agent → persist summary → optionally SMS. */
 export async function generateSummary(checkpointId: string) {
-  if (!process.env['GOOGLE_GENERATIVE_AI_API_KEY']) {
+  const config = resolveSummaryModelConfig();
+  if (!hasSummaryCredentials(config)) {
+    const missing = getMissingSummaryCredentials(config);
     console.warn(
-      '[summary] GOOGLE_GENERATIVE_AI_API_KEY not set — skipping summary',
+      `[summary] ${missing.join(', ')} not set — skipping summary`,
+      { provider: config.provider },
     );
     return { skipped: true as const };
   }
